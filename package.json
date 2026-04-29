@@ -1,0 +1,14 @@
+{
+  "name": "petites-annonces-zawaj",
+  "private": true,
+  "packageManager": "pnpm@9.15.1",
+  "scripts": {
+    "dev": "pnpm --filter @zawaj/web dev",
+    "build": "pnpm --filter @zawaj/web build",
+    "start": "pnpm --filter @zawaj/web start",
+    "lint": "pnpm --filter @zawaj/web lint",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm --filter @zawaj/web test",
+    "verify": "pnpm typecheck && pnpm lint && pnpm test && pnpm --filter @zawaj/db prisma validate"
+  }
+}

@@ -1,0 +1,283 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Gender {
+  MALE
+  FEMALE
+}
+
+enum ProfileStatus {
+  PENDING
+  PUBLISHED
+  PAUSED
+  DEACTIVATED
+  REJECTED
+}
+
+enum MaritalStatus {
+  NEVER_MARRIED
+  PREVIOUSLY_MARRIED
+  CURRENTLY_MARRIED
+}
+
+enum HijrahStatus {
+  ALREADY_DONE
+  WANTS_VERY_SHORT_TERM
+  WANTS_MID_OR_LONG_TERM
+  NO
+  NEVER
+}
+
+enum Role {
+  MEMBER
+  ADMIN
+}
+
+enum EditStatus {
+  PENDING_EDIT
+  APPROVED
+  REJECTED
+}
+
+enum ContactRequestStatus {
+  PENDING
+  AWAITING_REQUESTER_REPLY
+  ACCEPTED
+  DECLINED
+  CLOSED
+}
+
+enum ContactDecision {
+  ACCEPT_WITH_INTERMEDIARY
+  ACCEPT_WITHOUT_INTERMEDIARY
+  DECLINE
+}
+
+enum NotificationType {
+  REGISTRATION_APPROVED
+  REGISTRATION_REJECTED
+  EDIT_APPROVED
+  EDIT_REJECTED
+  CONTACT_REQUEST_RECEIVED
+  CONTACT_REQUEST_REPLIED
+  CONTACT_REQUEST_NEEDS_RECIPROCITY
+  ACCOUNT_LOCKED
+}
+
+model User {
+  id                  String    @id @default(cuid())
+  memberNumber        Int       @unique @default(autoincrement())
+  email               String    @unique
+  emailVerified       DateTime?
+  passwordHash        String?
+  totpSecret          String?
+  role                Role      @default(MEMBER)
+  gender              Gender
+  name                String?
+  image               String?
+  createdAt           DateTime  @default(now())
+  lastLoginAt         DateTime?
+  failedLoginAttempts Int       @default(0)
+  lockedUntil         DateTime?
+
+  accounts       Account[]
+  sessions       Session[]
+  profile        Profile?
+  notifications  Notification[]
+  auditLogs      AuditLog[]
+  contactSent    ContactRequest[] @relation("Requester")
+  contactRecv    ContactRequest[] @relation("Recipient")
+  profileVisits  ProfileVisit[]   @relation("VisitorProfileVisits")
+
+  @@index([gender])
+  @@index([memberNumber])
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model Profile {
+  id                      String        @id @default(cuid())
+  userId                  String        @unique
+  user                    User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status                  ProfileStatus @default(PENDING)
+  searchEthnicities       String[]
+  searchAgeMin            Int
+  searchAgeMax            Int
+  searchMaritalStatuses   MaritalStatus[]
+  searchWantsChildren     Boolean?
+  searchHasChildrenOk     Boolean?
+  searchLocation          String?
+  searchHijrah            String?
+  searchPhysique          String?
+  ethnicities             String[]
+  ageRange                String
+  maritalStatus           MaritalStatus
+  childrenCount           Int           @default(0)
+  grewUpLocation          String
+  currentLocation         String
+  hijrahStatus            HijrahStatus
+  hijrahDetails           String?
+  willingToRelocate       Boolean
+  scholarsFollowed        String        @db.Text
+  studentsRecommended     String?       @db.Text
+  outdoorClothing         String
+  height                  Int?
+  job                     String
+  whyMarry                String        @db.Text
+  intermediaryDetails     String        @db.Text
+  additionalNotes         String?       @db.Text
+  isOnSalafiMinhaj        Boolean
+  agreedToRulesAt         DateTime
+  rulesVersionAtSignup    String
+  publishedAt             DateTime?
+  rejectionReason         String?
+  createdAt               DateTime      @default(now())
+  updatedAt               DateTime      @updatedAt
+
+  pendingEdit ProfileEdit?
+  visits       ProfileVisit[] @relation("VisitedProfile")
+
+  @@index([status])
+  @@index([userId])
+}
+
+model ProfileEdit {
+  id           String     @id @default(cuid())
+  profileId    String     @unique
+  profile      Profile    @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  diff         Json
+  status       EditStatus @default(PENDING_EDIT)
+  submittedAt  DateTime   @default(now())
+  reviewedAt   DateTime?
+  reviewerNote String?
+}
+
+model ProfileVisit {
+  id               String   @id @default(cuid())
+  visitorUserId    String
+  visitedProfileId String
+  visitedAt        DateTime @default(now())
+
+  visitor        User    @relation("VisitorProfileVisits", fields: [visitorUserId], references: [id], onDelete: Cascade)
+  visitedProfile Profile @relation("VisitedProfile", fields: [visitedProfileId], references: [id], onDelete: Cascade)
+
+  @@unique([visitorUserId, visitedProfileId])
+  @@index([visitorUserId])
+  @@index([visitedProfileId])
+}
+
+model ContactRequest {
+  id                     String               @id @default(cuid())
+  requesterId            String
+  recipientId            String
+  requester              User                 @relation("Requester", fields: [requesterId], references: [id], onDelete: Cascade)
+  recipient              User                 @relation("Recipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  status                 ContactRequestStatus @default(PENDING)
+  decisionType           ContactDecision?
+  intermediaryShared     String?
+  reciprocalIntermediary String?
+  createdAt              DateTime             @default(now())
+  decidedAt              DateTime?
+  closedAt               DateTime?
+
+  @@unique([requesterId, recipientId])
+  @@index([recipientId, status])
+  @@index([requesterId, status])
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      NotificationType
+  payload   Json
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  @@index([userId, readAt])
+}
+
+model FaqEntry {
+  id        String   @id @default(cuid())
+  question  String
+  answer    String   @db.Text
+  order     Int
+  published Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+}
+
+model RulesVersion {
+  id          String   @id @default(cuid())
+  version     String   @unique
+  content     String   @db.Text
+  publishedAt DateTime @default(now())
+  isCurrent   Boolean  @default(false)
+}
+
+model ContactMessage {
+  id        String    @id @default(cuid())
+  name      String
+  email     String
+  subject   String
+  message   String    @db.Text
+  ipHash    String
+  createdAt DateTime  @default(now())
+  readAt    DateTime?
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  actorRole  Role
+  action     String
+  targetType String?
+  targetId   String?
+  metadata   Json?
+  ipHash     String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+}
